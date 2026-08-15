@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64
+            os: ubuntu-22.04
+            mexext: mexa64
+          - name: Windows x86-64
+            os: windows-2022
+            mexext: mexw64
+          - name: macOS Apple silicon
+            os: macos-14
+            mexext: mexmaca64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2023b
+          cache: true
+
+      - name: Compile and test
+        uses: matlab-actions/run-build@v3
+        with:
+          tasks: test
+
+      - name: Upload MEX files
+        uses: actions/upload-artifact@v4
+        with:
+          name: mex-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            bidsvd.${{ matrix.mexext }}
+            trideig.${{ matrix.mexext }}
+            maxeig.${{ matrix.mexext }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Download all MEX files
+        uses: actions/download-artifact@v5
+        with:
+          pattern: mex-*
+          path: compiled
+          merge-multiple: true
+
+      - name: Create release archive
+        shell: bash
+        run: |
+          mkdir package
+          cp README.md LICENSE buildfile.m package/
+          cp bidsvd.c bidsvd.m trideig.c trideig.m maxeig.c maxeig.m package/
+          cp -R docs tests package/
+          cp compiled/* package/
+          archive="mltrid-${GITHUB_REF_NAME}.zip"
+          (cd package && zip -qr "../${archive}" .)
+          sha256sum "${archive}" > "${archive}.sha256"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          archive="mltrid-${GITHUB_REF_NAME}.zip"
+          gh release create "${GITHUB_REF_NAME}" \
+            "${archive}" "${archive}.sha256" \
+            --verify-tag \
+            --generate-notes \
+            --title "MLTRID ${GITHUB_REF_NAME}"

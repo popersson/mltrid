@@ -1,0 +1,14 @@
+# Compiled MEX files are published as GitHub Release assets.
+*.mex*
+
+# Compiler and MATLAB build products.
+*.o
+*.obj
+.buildtool/
+codegen/
+slprj/
+
+# Editor and operating-system files.
+*.asv
+*~
+.DS_Store
