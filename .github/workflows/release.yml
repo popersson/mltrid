@@ -41,6 +41,11 @@ jobs:
         with:
           tasks: test
 
+      - name: Verify Linux stack metadata
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tests/check_noexecstack.sh
+
       - name: Upload MEX files
         uses: actions/upload-artifact@v4
         with:
